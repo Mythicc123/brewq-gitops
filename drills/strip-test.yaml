@@ -1,0 +1,3 @@
+# Broken on purpose, for a few minutes: checks that a failed CI run shows as failing on
+# https://meeko.ariaspresso.com.au. The next commit removes this file.
+broken: [this list is never closed
