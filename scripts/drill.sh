@@ -6,6 +6,32 @@ fail() {
   exit 1
 }
 
+# main only takes pull requests with a green lint, so a drill ships like any other change.
+ship() {
+  local title
+  title=$(git log -1 --format=%s)
+  git push --quiet origin "HEAD:refs/heads/$branch" || stop "Push failed."
+  gh pr create --base main --head "$branch" --title "$title" \
+    --body "Opened by scripts/drill.sh for the local kind cluster." || stop "Could not open the pull request."
+  # A new pull request has no checks for the first few seconds.
+  for _ in {1..30}; do
+    [[ -z "$(gh pr checks "$branch" --required --json name --jq '.[].name' 2>/dev/null)" ]] || break
+    sleep 2
+  done
+  gh pr checks "$branch" --required --watch --fail-fast --interval 5 || stop "The checks did not pass."
+  gh pr merge "$branch" --rebase --match-head-commit "$(git rev-parse HEAD)" ||
+    fail "Could not confirm the merge. Check the pull request for $branch before continuing."
+  printf 'Merged to main at %s.\n' "$(date +%T)"
+  git switch --quiet main
+  git pull --quiet --ff-only origin main
+  git branch --quiet -D "$branch"
+  git push --quiet origin --delete "$branch" || printf 'Delete the branch %s on GitHub by hand.\n' "$branch" >&2
+}
+
+stop() {
+  fail "$1 main is unchanged. The commit is on $branch: finish it by hand, or run git switch main and close any open pull request."
+}
+
 [[ $# -eq 1 ]] || fail "Usage: $0 {01-bad-release|02-slow-release|03-crashloop|04-memory-leak|rollback}"
 name=$1
 case "$name" in
@@ -23,13 +49,16 @@ values=envs/local/brewq-values.yaml
 [[ -z "$(git status --porcelain)" ]] || fail "Start with a clean working tree."
 git fetch origin main
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]] ||
-  fail "Local main must match origin/main. Reconcile or push pending commits before continuing."
+  fail "Local main must match origin/main. Reconcile it before continuing."
+gh auth status >/dev/null 2>&1 || fail "Sign in with gh auth login first."
+branch="drill/$name-$(date +%Y%m%d-%H%M%S)"
 
 if [[ "$name" == rollback ]]; then
   commit=$(git log -1 --format=%H --grep='^drill: ' -- "$values")
   [[ -n "$commit" ]] || fail "No drill commit found."
   reverted=$(git log -1 --format=%H --fixed-strings --grep="This reverts commit $commit.")
   [[ -z "$reverted" ]] || fail "The latest drill commit was already reverted."
+  git switch --quiet -c "$branch"
   git revert --no-edit "$commit"
 else
   yq -e '(.chaos.errorRate == "0") and (.chaos.latencyMs == "0") and
@@ -45,20 +74,20 @@ else
     [[ $? -eq 1 ]] || fail "Could not show the drill diff."
   fi
 
-  printf 'Commit and push drill %s to origin/main? [y/N] ' "$name"
+  printf 'Merge drill %s into main through a pull request? [y/N] ' "$name"
   if ! read -r answer || [[ "$answer" != y && "$answer" != Y ]]; then
     printf '%s\n' 'Cancelled.'
     exit 0
   fi
 
+  git switch --quiet -c "$branch"
   cat "$candidate" > "$values"
   rm -f -- "$candidate"
   git add -- "$values"
   git commit --only -m "drill: $name" -- "$values"
 fi
 
-git push origin HEAD:main ||
-  fail "Push failed. The commit is local. Check origin/main, reconcile if needed, then push before continuing."
+ship
 
 if [[ "$name" == rollback ]]; then
   printf '%s\n' 'Watch the brewq rollout recover and the firing alert clear in Grafana.'

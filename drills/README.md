@@ -32,6 +32,8 @@ make alerts
   [brewq-slo](http://grafana.localtest.me/d/brewq-slo).
 - For Git changes, start with a clean local `main` matching `origin/main`.
   Keep the deployment target local while the drill changes the shared branch.
+- `main` only accepts pull requests with a passing `lint`. The helper opens
+  one, waits for the check and merges it. Time each drill from the merge.
 
 ## Burn rate and expected timing
 
