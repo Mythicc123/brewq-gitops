@@ -20,7 +20,7 @@ help:
 	  'make drill-02   Inject 400 ms latency' \
 	  'make drill-03   Crash new pods on startup' \
 	  'make drill-04   Inject a 40 MB/min memory leak' \
-	  'make rollback   Revert and push the latest drill commit' \
+	  'make rollback   Revert the latest drill through a pull request' \
 	  'make lint       Parse YAML, validate manifests and render Argo CD' \
 	  'make uninstall  Remove GitOps Applications and Argo CD'
 

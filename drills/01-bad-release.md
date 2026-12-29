@@ -16,7 +16,7 @@ Start the pod watch in a second terminal.
 kubectl --context kind-brewq -n brewq get pods -l app.kubernetes.io/name=brewq --watch
 ```
 
-From the GitOps checkout, review the diff and confirm the push.
+From the GitOps checkout, review the diff and confirm the pull request. The script merges it once `lint` passes.
 
 ```bash
 make drill-01
@@ -47,8 +47,12 @@ On current `main`, run `make rollback`. To run the Git rollback by hand, use the
 
 ```bash
 git pull --ff-only origin main
+git switch -c rollback-01
 git revert --no-edit "$(git log -1 --format=%H --grep='^drill: 01-bad-release$' -- envs/local/brewq-values.yaml)"
-git push origin HEAD:main
+git push -u origin HEAD
+gh pr create --fill
+gh pr checks --watch   # run it again if no checks are reported yet
+gh pr merge --rebase --delete-branch
 ```
 
 ## Postmortem

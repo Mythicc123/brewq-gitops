@@ -8,7 +8,7 @@ and incident template.
 flowchart LR
     Service["brewq-service CI"] -->|"Publishes image"| GHCR["Public GHCR"]
     Service -->|"Optional image promotion PR"| Main["brewq-gitops main"]
-    Push["Git push or PR merge"] --> Main
+    Change["PR merge after lint passes"] --> Main
     Main -->|"Argo CD polls Git"| Root["Argo CD root Application"]
     Root -->|"Sync waves"| Cluster["kind cluster: kps, brewq, brewq-monitoring"]
     GHCR -->|"Kubernetes pulls image"| Cluster
@@ -31,7 +31,7 @@ flowchart LR
 
 Docker Desktop must be running. Install kind, kubectl, Helm, Git and make.
 The bootstrap also uses OpenSSL. Status inspection uses curl and jq, and
-the drill helper needs Mike Farah's yq v4. For local lint, install
+the drill helper needs Mike Farah's yq v4 and a signed-in GitHub CLI. For local lint, install
 kubeconform and actionlint. ShellCheck runs when installed.
 
 The GitOps Applications read the public GitHub repositories on `main`.
@@ -121,9 +121,11 @@ and the platform.
 | [Deployment drift](drills/06-drift.md) | Argo CD restores the declared latency setting | Follow the runbook |
 
 The [drill guide](drills/README.md) explains baseline checks and expected
-alert timing. The helper for drills 01–04 commits and pushes to `main`
-after confirmation. `make rollback` reverts and pushes the latest drill
-commit. Both commands require write access to `origin/main`.
+alert timing. `main` only accepts pull requests with a passing `lint`, the
+owner's included, because Argo CD deploys whatever reaches it. After
+confirmation, the helper for drills 01–04 opens a pull request, waits for
+`lint` and merges it. `make rollback` reverts the latest drill the same way.
+Both commands require write access to this repo.
 
 Write the first postmortem after drill 01. Start with the
 [incident template](incidents/TEMPLATE.md), then use the
